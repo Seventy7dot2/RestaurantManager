@@ -5,7 +5,7 @@ COPY prisma ./prisma/
 RUN npm ci
 COPY . .
 # Config file requires DATABASE_URL to be present
-ENV DATABASE_URL="postgresql://postgres:password@localhost:5434/restaurant_db?schema=public"
+ENV DATABASE_URL=""
 RUN npx prisma generate
 RUN npm run build
 RUN npx tsc --project tsconfig.server.json
