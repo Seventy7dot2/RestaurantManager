@@ -118,12 +118,12 @@ export async function deleteMenuItem(id: number) {
   }
 }
 
-// --- Manager Order/Bill View ---
+// --- Order Management ---
 
 export async function getActiveOrdersForManager() {
     return await prisma.order.findMany({
         where: {
-            NOT: { status: OrderStatus.CANCELLED } 
+            status: { in: [OrderStatus.PLACED, OrderStatus.CONFIRMED] }
         },
         include: {
             table: true,
@@ -134,7 +134,26 @@ export async function getActiveOrdersForManager() {
                 include: { menuItem: true }
             }
         },
-        orderBy: { createdAt: 'desc' }
+        orderBy: { createdAt: 'asc' }
+    })
+}
+
+export async function getClosedOrdersForManager() {
+    return await prisma.order.findMany({
+        where: {
+            status: { in: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] }
+        },
+        include: {
+            table: true,
+            session: {
+                include: { user: true }
+            },
+            items: {
+                include: { menuItem: true }
+            }
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: 50 // Limit to last 50 closed orders for performance
     })
 }
 
@@ -144,6 +163,7 @@ export async function printBill(tableId: number) {
     const activeSession = await prisma.customerSession.findFirst({
         where: { tableId, sessionActive: true },
         include: {
+            table: true,
             orders: {
                 where: { NOT: { status: OrderStatus.CANCELLED } },
                 include: { items: { include: { menuItem: true } } }
@@ -153,12 +173,38 @@ export async function printBill(tableId: number) {
 
     if (!activeSession) return { success: false, error: 'No active session' }
 
-    // Calculate totals, etc.
-    const totalAmount = activeSession.orders.reduce((sum, order) => sum.add(order.totalAmount), new Decimal(0))
+    // Aggregate items
+    const aggregatedItems: Record<number, { name: string; quantity: number; price: number; total: number }> = {}
+
+    activeSession.orders.forEach(order => {
+        order.items.forEach(item => {
+            const id = item.menuItemId
+            if (aggregatedItems[id]) {
+                aggregatedItems[id].quantity += item.quantity
+                aggregatedItems[id].total += Number(item.price) * item.quantity
+            } else {
+                aggregatedItems[id] = {
+                    name: item.menuItem.name,
+                    quantity: item.quantity,
+                    price: Number(item.price),
+                    total: Number(item.price) * item.quantity
+                }
+            }
+        })
+    })
+
+    const items = Object.values(aggregatedItems)
+    const totalAmount = items.reduce((sum, item) => sum + item.total, 0)
     
-    // In a real app, this might generate a PDF or send to a printer.
-    // Here we returns data for the frontend to show a "Printing..." toast or modal.
-    return { success: true, totalAmount, items: activeSession.orders.flatMap(o => o.items) }
+    return { 
+        success: true, 
+        bill: {
+            tableNumber: activeSession.table.tableNumber,
+            date: new Date().toLocaleString(),
+            items,
+            totalAmount
+        }
+    }
 }
 
 export async function closeTableSession(tableId: number) {
@@ -169,4 +215,90 @@ export async function closeTableSession(tableId: number) {
     })
     revalidatePath('/manager')
     return { success: true }
+}
+
+export async function registerCustomerManually(tableId: number, name: string, phoneNumber: string) {
+    // Basic check: Must be numeric
+    if (!/^\d+$/.test(phoneNumber)) {
+        return { success: false, error: 'Phone number must contain only numbers' }
+    }
+
+    try {
+        const user = await prisma.user.upsert({
+            where: { phoneNumber: BigInt(phoneNumber) },
+            update: {},
+            create: { phoneNumber: BigInt(phoneNumber) }
+        })
+
+        await prisma.customerSession.create({
+            data: {
+                userId: user.id,
+                tableId,
+                sessionActive: true
+            }
+        })
+        revalidatePath('/manager')
+        return { success: true }
+    } catch {
+        return { success: false, error: 'Registration failed' }
+    }
+}
+
+export async function addManagerOrder(tableId: number, items: { menuItemId: number, quantity: number }[]) {
+    try {
+        const session = await prisma.customerSession.findFirst({
+            where: { tableId, sessionActive: true }
+        })
+        if (!session) return { success: false, error: 'No active session' }
+
+        // Create order directly as PLACED
+        const order = await prisma.order.create({
+            data: {
+                tableId,
+                sessionId: session.id,
+                status: OrderStatus.PLACED,
+                totalAmount: 0 // Will update below
+            }
+        })
+
+        let total = 0
+        for (const item of items) {
+            const menuItem = await prisma.menu.findUnique({ where: { id: item.menuItemId } })
+            if (menuItem) {
+                const price = Number(menuItem.price) * item.quantity
+                total += price
+                await prisma.orderItem.create({
+                    data: {
+                        orderId: order.id,
+                        menuItemId: item.menuItemId,
+                        quantity: item.quantity,
+                        price: new Decimal(price)
+                    }
+                })
+            }
+        }
+
+        await prisma.order.update({
+            where: { id: order.id },
+            data: { totalAmount: new Decimal(total) }
+        })
+
+        revalidatePath('/manager')
+        return { success: true }
+    } catch {
+        return { success: false, error: 'Failed to add order' }
+    }
+}
+
+export async function cancelOrderManager(orderId: number) {
+    try {
+        await prisma.order.update({
+            where: { id: orderId },
+            data: { status: OrderStatus.CANCELLED }
+        })
+        revalidatePath('/manager')
+        return { success: true }
+    } catch {
+        return { success: false, error: 'Failed to cancel order' }
+    }
 }

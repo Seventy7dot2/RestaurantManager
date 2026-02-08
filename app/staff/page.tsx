@@ -1,6 +1,8 @@
 import { getStaffDashboardData } from "@/app/actions/staff"
 import Link from 'next/link'
 
+export const dynamic = 'force-dynamic';
+
 export default async function StaffDashboard() {
   const { activeOrders, waiterRequests, newRegistrations } = await getStaffDashboardData()
   

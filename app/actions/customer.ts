@@ -8,15 +8,20 @@ import { Decimal } from '@prisma/client/runtime/library'
 // --- Customer Auth ---
 
 export async function registerCustomer(name: string, phoneNumber: string, tableId: number) {
+  // Strict check: Must be exactly 10 digits
+  if (!/^\d{10}$/.test(phoneNumber)) {
+      return { success: false, error: 'Phone number must be exactly 10 digits' }
+  }
+
   // Generate simple 4 digit OTP
   const otp = Math.floor(1000 + Math.random() * 9000).toString()
   
   try {
     // Upsert User based on phone number
     const user = await prisma.user.upsert({
-      where: { phoneNumber },
+      where: { phoneNumber: BigInt(phoneNumber) },
       update: {},
-      create: { phoneNumber }
+      create: { phoneNumber: BigInt(phoneNumber) }
     })
 
     // Create a new session for this visit

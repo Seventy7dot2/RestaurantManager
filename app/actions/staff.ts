@@ -2,7 +2,20 @@
 
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
-import { OrderStatus, RequestStatus } from '@prisma/client'
+import { TableStatus, OrderStatus, RequestStatus } from '@prisma/client'
+
+export async function getStaffTables() {
+    return await prisma.table.findMany({
+        where: { status: { not: TableStatus.DELETED } },
+        orderBy: { tableNumber: 'asc' },
+        include: {
+            sessions: {
+                where: { sessionActive: true },
+                include: { user: true }
+            }
+        }
+    })
+}
 
 export async function getStaffDashboardData() {
     const activeOrders = await prisma.order.findMany({

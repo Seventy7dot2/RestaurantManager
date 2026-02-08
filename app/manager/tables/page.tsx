@@ -1,10 +1,13 @@
-import { getTables } from '@/app/actions/manager'
+import { getTables, getMenu } from '@/app/actions/manager'
 import Link from 'next/link'
 import { revalidatePath } from 'next/cache'
 import TableCard from './TableCard'
 
+export const dynamic = 'force-dynamic';
+
 export default async function TablesPage() {
   const tables = await getTables()
+  const menu = await getMenu()
 
   return (
     <div>
@@ -17,7 +20,7 @@ export default async function TablesPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {tables.map((table) => (
-            <TableCard key={table.id} table={table} />
+            <TableCard key={table.id} table={table} menu={menu} />
         ))}
       </div>
     </div>

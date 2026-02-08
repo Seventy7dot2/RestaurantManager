@@ -80,7 +80,9 @@ async function main() {
           await prisma.staff.create({
               data: {
                   name: staff.name,
-                  role: staff.role
+                  role: staff.role,
+                  email: `${staff.name.toLowerCase().replace(/\s+/g, '')}@example.com`,
+                  password: 'password123' // password123
               }
           })
       }

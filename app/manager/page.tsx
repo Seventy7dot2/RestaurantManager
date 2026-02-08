@@ -1,6 +1,8 @@
 import { getActiveOrdersForManager } from "@/app/actions/manager"
 import { Decimal } from "@prisma/client/runtime/library"
 
+export const dynamic = 'force-dynamic';
+
 export default async function ManagerDashboard() {
   const activeOrders = await getActiveOrdersForManager()
   const revenue = activeOrders.reduce((sum, order) => sum.add(order.totalAmount), new Decimal(0))

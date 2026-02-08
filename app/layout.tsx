@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { WebSocketProvider } from "@/hooks/useWebSocket";
+import { patchBigInt } from "@/lib/bigint-patch";
+
+patchBigInt();
 
 const geistSans = localFont({
   src: "./fonts/GeistVF.woff",
